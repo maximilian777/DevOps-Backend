@@ -49,6 +49,16 @@ public class PractitionerController {
         }
     }
 
+    @GetMapping("/messaging-recipient/user/{userId}")
+    public ResponseEntity<?> getMessagingRecipientByUserId(@PathVariable Long userId, @RequestParam String role) {
+        try {
+            return ResponseEntity.ok(practitionerService.getMessagingRecipientByUserId(userId, role));
+        }
+        catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
+    }
+
     @GetMapping("/messaging-recipient/{role}/{profileId}")
     public ResponseEntity<?> getMessagingRecipient(@PathVariable String role, @PathVariable Long profileId) {
         try {

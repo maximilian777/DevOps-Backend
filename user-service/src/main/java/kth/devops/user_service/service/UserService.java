@@ -53,6 +53,14 @@ public class UserService {
         }
     }
 
+    public UserEntity getAccount(Long userId) {
+        if (userId == null) {
+            throw new IllegalArgumentException("User ID is required");
+        }
+
+        return userRepo.findById(userId).orElseThrow(() -> new IllegalArgumentException("User not found"));
+    }
+
     public UserEntity login(String username, String password) {
         if (username == null || username.isBlank() || password == null || password.isBlank()) {
             throw new IllegalArgumentException("Username and password are required");

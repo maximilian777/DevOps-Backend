@@ -151,6 +151,29 @@ public class PractitionerService {
         return "Doctor/Staff account created";
     }
 
+    public Map<String, String> getMessagingRecipientByUserId(Long userId, String role) {
+        if (userId == null) {
+            throw new IllegalArgumentException("Invalid user ID");
+        }
+        if (role == null || role.isBlank()) {
+            throw new IllegalArgumentException("Role must be DOCTOR or STAFF");
+        }
+
+        String searchRole = role.trim().toUpperCase(Locale.ROOT);
+
+        if (searchRole.equals("DOCTOR")) {
+            DoctorEntity doctor = doctorRepo.findByUserId(userId).orElseThrow(() -> new IllegalArgumentException("Doctor not found"));
+            return Map.of("userId", doctor.getUserId().toString(), "name", doctor.getName(), "role", "DOCTOR");
+        }
+
+        if (searchRole.equals("STAFF")) {
+            StaffEntity staff = staffRepo.findByUserId(userId).orElseThrow(() -> new IllegalArgumentException("Staff member not found"));
+            return Map.of("userId", staff.getUserId().toString(), "name", staff.getName(), "role", "STAFF");
+        }
+
+        throw new IllegalArgumentException("Role must be DOCTOR or STAFF");
+    }
+
     public Map<String, String> getMessagingRecipient(String role, Long profileId) {
         if (profileId == null) {
             throw new IllegalArgumentException("Invalid practitioner ID");

@@ -38,6 +38,18 @@ public class UserController {
         }
     }
 
+    @GetMapping("/{userId}")
+    public ResponseEntity<?> getAccount(@PathVariable Long userId) {
+        try {
+            UserEntity user = userService.getAccount(userId);
+
+            return ResponseEntity.ok(new AccountResponse(user.getId(), user.getUsername(), user.getUserRole()));
+        }
+        catch (IllegalArgumentException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
     @PostMapping("/patient")
     public ResponseEntity<?> createPatientAccount(@RequestBody(required = false) PatientRegistrationRequest request) {
         if (request == null) {
