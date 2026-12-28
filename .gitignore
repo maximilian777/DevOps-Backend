@@ -31,3 +31,7 @@ build/
 
 ### VS Code ###
 .vscode/
+
+document-service/node_modules/
+document-service/uploads/
+document-service/.env
