@@ -9,6 +9,7 @@ import kth.devops.search_service.client.PatientClient;
 import kth.devops.search_service.client.PractitionerClient;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -37,25 +38,25 @@ public class SearchResource {
 
     @GET
     @Path("/patients")
-    public Uni<String> searchPatients(@QueryParam("name") String name, @QueryParam("gender") String gender, @QueryParam("birthDate") String birthDate) {
-        return patientClient.searchPatients(name, gender, birthDate);
+    public Uni<String> searchPatients(@QueryParam("name") String name, @QueryParam("gender") String gender, @QueryParam("birthDate") String birthDate, @HeaderParam("Authorization") String authorization) {
+        return patientClient.searchPatients(name, gender, birthDate, authorization);
     }
 
     @GET
     @Path("/doctors")
-    public Uni<String> searchDoctors(@QueryParam("name") String name) {
-        return practitionerClient.searchDoctors(name, "DOCTOR");
+    public Uni<String> searchDoctors(@QueryParam("name") String name, @HeaderParam("Authorization") String authorization) {
+        return practitionerClient.searchDoctors(name, "DOCTOR", authorization);
     }
 
     @GET
     @Path("/doctors/{doctorId}/patients")
-    public Uni<String> getDoctorPatients(@PathParam("doctorId") Long doctorId) {
-        return practitionerClient.getMessagingRecipient("DOCTOR", doctorId)
+    public Uni<String> getDoctorPatients(@PathParam("doctorId") Long doctorId, @HeaderParam("Authorization") String authorization) {
+        return practitionerClient.getMessagingRecipient("DOCTOR", doctorId, authorization)
                 .map(this::parseJson)
                 .onItem().transformToUni(recipient -> {
                     long userId = getUserId(recipient);
 
-                    return getPatientEncounters().map(patientEncounters -> {
+                    return getPatientEncounters(authorization).map(patientEncounters -> {
                         ArrayNode matchingPatients = objectMapper.createArrayNode();
 
                         for (PatientEncounters patientEncounter : patientEncounters) {
@@ -71,19 +72,19 @@ public class SearchResource {
 
     @GET
     @Path("/doctors/{doctorId}/encounters")
-    public Uni<String> getDoctorEncountersByDate(@PathParam("doctorId") Long doctorId, @QueryParam("date") String date) {
+    public Uni<String> getDoctorEncountersByDate(@PathParam("doctorId") Long doctorId, @QueryParam("date") String date, @HeaderParam("Authorization") String authorization) {
         if (date == null || date.isBlank()) {
             return Uni.createFrom().item("[]");
         }
 
         String requestedDate = date.trim();
 
-        return practitionerClient.getMessagingRecipient("DOCTOR", doctorId)
+        return practitionerClient.getMessagingRecipient("DOCTOR", doctorId, authorization)
                 .map(this::parseJson)
                 .onItem().transformToUni(recipient -> {
                     long userId = getUserId(recipient);
 
-                    return getPatientEncounters().map(patientEncounters -> {
+                    return getPatientEncounters(authorization).map(patientEncounters -> {
                         ArrayNode matchingEncounters = objectMapper.createArrayNode();
 
                         for (PatientEncounters patientEncounter : patientEncounters) {
@@ -105,14 +106,14 @@ public class SearchResource {
 
     @GET
     @Path("/encounters")
-    public Uni<String> searchEncountersByDate(@QueryParam("date") String date) {
+    public Uni<String> searchEncountersByDate(@QueryParam("date") String date, @HeaderParam("Authorization") String authorization) {
         if (date == null || date.isBlank()) {
             return Uni.createFrom().item("[]");
         }
 
         String requestedDate = date.trim();
 
-        return getPatientEncounters().map(patientEncounters -> {
+        return getPatientEncounters(authorization).map(patientEncounters -> {
             ArrayNode matchingEncounters = objectMapper.createArrayNode();
 
             for (PatientEncounters patientEncounter : patientEncounters) {
@@ -133,14 +134,14 @@ public class SearchResource {
 
     @GET
     @Path("/patients/by-condition")
-    public Uni<String> searchPatientsByCondition(@QueryParam("condition") String condition) {
+    public Uni<String> searchPatientsByCondition(@QueryParam("condition") String condition, @HeaderParam("Authorization") String authorization) {
         if (condition == null || condition.isBlank()) {
             return Uni.createFrom().item("[]");
         }
 
         String requestedCondition = condition.trim();
 
-        return patientClient.getPatients()
+        return patientClient.getPatients(authorization)
                 .map(this::parseJson)
                 .onItem().transformToUni(patients -> {
                     List<JsonNode> patientList = new ArrayList<>();
@@ -151,7 +152,7 @@ public class SearchResource {
 
                         if (id != null && !id.isNull()) {
                             patientList.add(patient);
-                            conditionRequests.add(patientClient.getConditions(id.asLong()).map(this::parseJson));
+                            conditionRequests.add(patientClient.getConditions(id.asLong(), authorization).map(this::parseJson));
                         }
                     }
 
@@ -175,8 +176,8 @@ public class SearchResource {
                 });
     }
 
-    private Uni<List<PatientEncounters>> getPatientEncounters() {
-        return patientClient.getPatients()
+    private Uni<List<PatientEncounters>> getPatientEncounters(String authorization) {
+        return patientClient.getPatients(authorization)
                 .map(this::parseJson)
                 .onItem().transformToUni(patients -> {
                     List<JsonNode> patientList = new ArrayList<>();
@@ -187,7 +188,7 @@ public class SearchResource {
 
                         if (id != null && !id.isNull()) {
                             patientList.add(patient);
-                            encounterRequests.add(patientClient.getEncounters(id.asLong()).map(this::parseJson));
+                            encounterRequests.add(patientClient.getEncounters(id.asLong(), authorization).map(this::parseJson));
                         }
                     }
 

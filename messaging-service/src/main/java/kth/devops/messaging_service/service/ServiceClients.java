@@ -1,6 +1,7 @@
 package kth.devops.messaging_service.service;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -22,21 +23,25 @@ public class ServiceClients {
         this.practitionerClient = RestClient.create(practitionerUrl);
     }
 
-    public AccountResponse getAccount(Long userId) {
-        return get(userClient, "/api/accounts/" + userId, AccountResponse.class, "User not found.");
+    public AccountResponse getAccount(Long userId, String authorization) {
+        return get(userClient, "/api/accounts/" + userId, AccountResponse.class, "User not found.", authorization);
     }
 
-    public PatientResponse getPatient(Long userId) {
-        return get(patientClient, "/api/patients/by-user/" + userId, PatientResponse.class, "Patient profile not found.");
+    public AccountResponse getCurrentAccount(String authorization) {
+        return get(userClient, "/api/accounts/me", AccountResponse.class, "Authenticated account not found.", authorization);
     }
 
-    public Map getPractitioner(Long userId, String role) {
-        return get(practitionerClient, "/api/doctors/messaging-recipient/user/" + userId + "?role=" + role, Map.class, "Practitioner profile not found.");
+    public PatientResponse getPatient(Long userId, String authorization) {
+        return get(patientClient, "/api/patients/by-user/" + userId, PatientResponse.class, "Patient profile not found.", authorization);
     }
 
-    private <T> T get(RestClient client, String path, Class<T> responseType, String notFoundMessage) {
+    public Map getPractitioner(Long userId, String role, String authorization) {
+        return get(practitionerClient, "/api/doctors/messaging-recipient/user/" + userId + "?role=" + role, Map.class, "Practitioner profile not found.", authorization);
+    }
+
+    private <T> T get(RestClient client, String path, Class<T> responseType, String notFoundMessage, String authorization) {
         try {
-            return client.get().uri(path).retrieve().body(responseType);
+            return client.get().uri(path).header(HttpHeaders.AUTHORIZATION, authorization).retrieve().body(responseType);
         }
         catch (RestClientResponseException e) {
             throw new IllegalArgumentException(notFoundMessage);

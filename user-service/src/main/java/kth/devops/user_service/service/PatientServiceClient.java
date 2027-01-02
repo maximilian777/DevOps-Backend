@@ -1,46 +1,41 @@
 package kth.devops.user_service.service;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import java.util.Map;
 
 @Component
 public class PatientServiceClient {
 
     private final RestClient restClient;
+    private final KeycloakAdminClient keycloakAdminClient;
 
-    public PatientServiceClient(@Value("${services.patient-service.url:http://localhost:8082}") String patientServiceUrl) {
+    public PatientServiceClient(@Value("${services.patient-service.url:http://localhost:8082}") String patientServiceUrl, KeycloakAdminClient keycloakAdminClient) {
         this.restClient = RestClient.builder().baseUrl(patientServiceUrl).build();
+        this.keycloakAdminClient = keycloakAdminClient;
     }
 
-    public Long createPatientProfile(String name, String gender, String birthDate, Long userId) {
-        PatientResponse patient = restClient.post()
+    public void createPatientProfile(String name, String gender, String birthDate, Long userId) {
+        restClient.post()
                 .uri("/api/patients")
-                .body(new CreatePatientRequest(name, gender, birthDate, userId))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + keycloakAdminClient.getServiceToken())
+                .body(Map.of("name", name, "gender", gender, "birthDate", birthDate, "userId", userId))
                 .retrieve()
-                .body(PatientResponse.class);
-
-        if (patient == null || patient.id() == null) {
-            throw new IllegalStateException("Patient Service returned an invalid response");
-        }
-
-        return patient.id();
+                .toBodilessEntity();
     }
 
     public Long getPatientId(Long userId) {
-        PatientResponse patient = restClient.get()
+        Map response = restClient.get()
                 .uri("/api/patients/by-user/{userId}", userId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + keycloakAdminClient.getServiceToken())
                 .retrieve()
-                .body(PatientResponse.class);
-
-        if (patient == null || patient.id() == null) {
-            throw new IllegalStateException("Patient Service returned an invalid response");
+                .body(Map.class);
+        Object id = response == null ? null : response.get("id");
+        if (!(id instanceof Number number)) {
+            throw new IllegalArgumentException("No patient profile found");
         }
-
-        return patient.id();
+        return number.longValue();
     }
-
-    public record CreatePatientRequest(String name, String gender, String birthDate, Long userId) {}
-
-    public record PatientResponse(Long id) {}
 }
