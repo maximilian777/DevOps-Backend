@@ -17,9 +17,9 @@ public class MessagingController {
     }
 
     @PostMapping("/conversations")
-    public ResponseEntity<?> createConversation(@RequestBody CreateConversationRequest request) {
+    public ResponseEntity<?> createConversation(@RequestBody CreateConversationRequest request, @RequestHeader("Authorization") String authorization) {
         try {
-            Long conversationId = messagingService.createConversation(request.userId(), request.recipientUserId(), request.subject(), request.content());
+            Long conversationId = messagingService.createConversation(request.userId(), request.recipientUserId(), request.subject(), request.content(), authorization);
             return ResponseEntity.ok(Map.of("conversationId", conversationId));
         }
         catch (IllegalArgumentException e) {
@@ -28,9 +28,9 @@ public class MessagingController {
     }
 
     @GetMapping("/conversations")
-    public ResponseEntity<?> getConversations(@RequestParam Long userId) {
+    public ResponseEntity<?> getConversations(@RequestParam Long userId, @RequestHeader("Authorization") String authorization) {
         try {
-            return ResponseEntity.ok(messagingService.getConversations(userId));
+            return ResponseEntity.ok(messagingService.getConversations(userId, authorization));
         }
         catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
@@ -38,9 +38,9 @@ public class MessagingController {
     }
 
     @GetMapping("/conversations/{conversationId}")
-    public ResponseEntity<?> getMessages(@PathVariable Long conversationId, @RequestParam Long userId) {
+    public ResponseEntity<?> getMessages(@PathVariable Long conversationId, @RequestParam Long userId, @RequestHeader("Authorization") String authorization) {
         try {
-            return ResponseEntity.ok(messagingService.getMessages(userId, conversationId));
+            return ResponseEntity.ok(messagingService.getMessages(userId, conversationId, authorization));
         }
         catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
@@ -48,9 +48,9 @@ public class MessagingController {
     }
 
     @PostMapping("/conversations/{conversationId}")
-    public ResponseEntity<?> sendMessage(@PathVariable Long conversationId, @RequestBody SendMessageRequest request) {
+    public ResponseEntity<?> sendMessage(@PathVariable Long conversationId, @RequestBody SendMessageRequest request, @RequestHeader("Authorization") String authorization) {
         try {
-            messagingService.sendMessage(request.userId(), conversationId, request.content());
+            messagingService.sendMessage(request.userId(), conversationId, request.content(), authorization);
             return ResponseEntity.ok("Message sent");
         }
         catch (IllegalArgumentException e) {

@@ -24,16 +24,17 @@ public class MessagingService {
     }
 
     @Transactional
-    public Long createConversation(Long patientUserId, Long recipientUserId, String subject, String content) {
+    public Long createConversation(Long patientUserId, Long recipientUserId, String subject, String content, String authorization) {
         if (patientUserId == null || recipientUserId == null) {
             throw new IllegalArgumentException("User IDs are required.");
         }
+        requireCurrentUser(patientUserId, authorization);
         if (subject == null || subject.isBlank() || content == null || content.isBlank()) {
             throw new IllegalArgumentException("Subject and message are required.");
         }
 
-        ServiceClients.AccountResponse patientAccount = serviceClients.getAccount(patientUserId);
-        ServiceClients.AccountResponse recipientAccount = serviceClients.getAccount(recipientUserId);
+        ServiceClients.AccountResponse patientAccount = serviceClients.getAccount(patientUserId, authorization);
+        ServiceClients.AccountResponse recipientAccount = serviceClients.getAccount(recipientUserId, authorization);
 
         if (!"PATIENT".equals(patientAccount.userRole())) {
             throw new IllegalArgumentException("Only patients can start conversations.");
@@ -42,8 +43,8 @@ public class MessagingService {
             throw new IllegalArgumentException("Recipient must be a doctor or staff member.");
         }
 
-        ServiceClients.PatientResponse patient = serviceClients.getPatient(patientUserId);
-        serviceClients.getPractitioner(recipientUserId, recipientAccount.userRole());
+        ServiceClients.PatientResponse patient = serviceClients.getPatient(patientUserId, authorization);
+        serviceClients.getPractitioner(recipientUserId, recipientAccount.userRole(), authorization);
 
         ConversationEntity conversation = conversationRepository.save(new ConversationEntity(patientUserId, patient.name(), recipientUserId, recipientAccount.username(), subject.trim()));
         messageRepository.save(new MessageEntity(conversation.getId(), patientUserId, patientAccount.username(), content.trim()));
@@ -51,8 +52,9 @@ public class MessagingService {
     }
 
     @Transactional(readOnly = true)
-    public List<Map<String, Object>> getConversations(Long userId) {
-        ServiceClients.AccountResponse account = serviceClients.getAccount(userId);
+    public List<Map<String, Object>> getConversations(Long userId, String authorization) {
+        requireCurrentUser(userId, authorization);
+        ServiceClients.AccountResponse account = serviceClients.getAccount(userId, authorization);
         List<ConversationEntity> conversations;
 
         if ("PATIENT".equals(account.userRole())) {
@@ -80,8 +82,9 @@ public class MessagingService {
     }
 
     @Transactional(readOnly = true)
-    public List<Map<String, Object>> getMessages(Long userId, Long conversationId) {
-        serviceClients.getAccount(userId);
+    public List<Map<String, Object>> getMessages(Long userId, Long conversationId, String authorization) {
+        requireCurrentUser(userId, authorization);
+        serviceClients.getAccount(userId, authorization);
         ConversationEntity conversation = getConversation(conversationId);
         checkAccess(userId, conversation);
 
@@ -98,15 +101,23 @@ public class MessagingService {
     }
 
     @Transactional
-    public void sendMessage(Long userId, Long conversationId, String content) {
+    public void sendMessage(Long userId, Long conversationId, String content, String authorization) {
+        requireCurrentUser(userId, authorization);
         if (content == null || content.isBlank()) {
             throw new IllegalArgumentException("Message cannot be empty.");
         }
 
-        ServiceClients.AccountResponse sender = serviceClients.getAccount(userId);
+        ServiceClients.AccountResponse sender = serviceClients.getAccount(userId, authorization);
         ConversationEntity conversation = getConversation(conversationId);
         checkAccess(userId, conversation);
         messageRepository.save(new MessageEntity(conversationId, userId, sender.username(), content.trim()));
+    }
+
+    private void requireCurrentUser(Long requestedUserId, String authorization) {
+        ServiceClients.AccountResponse authenticatedAccount = serviceClients.getCurrentAccount(authorization);
+        if (authenticatedAccount.userId() == null || !authenticatedAccount.userId().equals(requestedUserId)) {
+            throw new IllegalArgumentException("The requested user does not match the authenticated account.");
+        }
     }
 
     private ConversationEntity getConversation(Long conversationId) {

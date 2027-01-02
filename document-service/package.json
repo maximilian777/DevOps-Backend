@@ -6,6 +6,8 @@
     "start": "node server.js"
   },
   "dependencies": {
-    "mysql2": "^3.26.0"
-  }
+    "mysql2": "^3.26.0",
+    "jose": "^6.3.1"
+  },
+  "type": "module"
 }

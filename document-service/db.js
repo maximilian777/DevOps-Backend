@@ -1,4 +1,4 @@
-const mysql = require("mysql2");
+import mysql from "mysql2";
 
 const connection = mysql.createConnection({
     host: process.env.DB_HOST || "localhost",
@@ -18,4 +18,4 @@ connection.connect((error) => {
     console.log("Connected to document_service database!");
 });
 
-module.exports = connection;
+export default connection;

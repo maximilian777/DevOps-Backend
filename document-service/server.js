@@ -1,17 +1,53 @@
+import { createRemoteJWKSet, jwtVerify } from "jose";
 
-const http = require("http");
-const db = require("./db");
-const fs = require("fs");
-const path = require("path");
-const crypto = require("crypto");
 
-const PORT = 8084;
+import http from "node:http";
+import db from "./db.js";
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
+
+const PORT = Number(process.env.PORT || 8084);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const uploadDir = path.join(__dirname, "uploads");
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
 
 if (!fs.existsSync(uploadDir)) {
     fs.mkdirSync(uploadDir, { recursive: true });
+}
+
+const issuer = process.env.KEYCLOAK_ISSUER_URI || "http://localhost:8180/realms/devops";
+const jwksUrl = process.env.KEYCLOAK_JWKS_URI || "http://localhost:8180/realms/devops/protocol/openid-connect/certs";
+const audience = process.env.KEYCLOAK_AUDIENCE || "backend-api";
+const jwks = createRemoteJWKSet(new URL(jwksUrl));
+
+async function authenticate(req, res, allowedRoles = ["PATIENT", "DOCTOR", "STAFF", "ADMIN"]) {
+    const authorization = req.headers.authorization || "";
+    if (!authorization.startsWith("Bearer ")) {
+        sendJson(res, 401, { message: "Bearer token required" });
+        return null;
+    }
+
+    try {
+        const { payload } = await jwtVerify(authorization.slice(7), jwks, {
+            issuer,
+            audience,
+            algorithms: ["RS256"]
+        });
+        const roles = payload.realm_access?.roles || [];
+        if (!allowedRoles.some((role) => roles.includes(role))) {
+            sendJson(res, 403, { message: "Insufficient permissions" });
+            return null;
+        }
+        return payload;
+    }
+    catch (error) {
+        console.error("Document Service token validation failed:", error.message);
+        sendJson(res, 401, { message: "Invalid or expired bearer token" });
+        return null;
+    }
 }
 
 function sendJson(res, status, data) {
@@ -74,10 +110,10 @@ function saveFile(filePath, fileBuffer, callback) {
     fs.writeFile(filePath, fileBuffer, callback);
 }
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
     res.setHeader("Access-Control-Allow-Origin", "http://localhost:5173");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-File-Name");
+    res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, X-File-Name");
 
     if (req.method === "OPTIONS") {
         res.writeHead(204);
@@ -92,6 +128,10 @@ const server = http.createServer((req, res) => {
             status: "running"
         });
     }
+
+    const isUpload = req.method === "POST" && (url.pathname === "/api/documents" || /^\/api\/documents\/\d+\/edited$/.test(url.pathname));
+    const tokenPayload = await authenticate(req, res, isUpload ? ["DOCTOR", "STAFF", "ADMIN"] : ["PATIENT", "DOCTOR", "STAFF", "ADMIN"]);
+    if (!tokenPayload) return;
 
     const patientMatch = url.pathname.match(/^\/api\/patients\/(\d+)\/documents$/);
 
